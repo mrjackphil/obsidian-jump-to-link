@@ -321,7 +321,6 @@ export default class JumpToLink extends Plugin {
     removePopovers(linkHintHtmlElements: HTMLElement[] | undefined = []) {
         const currentView = this.contentElement;
 
-        currentView.removeEventListener('click', () => this.removePopovers(linkHintHtmlElements))
         linkHintHtmlElements?.forEach(e => e.remove());
         currentView.querySelectorAll('.jl.popover').forEach(e => e.remove());
         currentView.querySelectorAll('.jl-anchor').forEach(e => e.classList.remove('jl-anchor'));
@@ -370,6 +369,20 @@ export default class JumpToLink extends Plugin {
         const linkHintMap: { [letter: string]: LinkHintBase } = {};
         linkHints.forEach(x => linkHintMap[x.letter] = x);
 
+        let active = true;
+        const deactivate = (): void => {
+            if (!active) {
+                return;
+            }
+            active = false;
+            contentElement.removeEventListener('keydown', handleKeyDown, { capture: true });
+            contentElement.removeEventListener('click', handleClick);
+            this.app.workspace.offref(fileOpenRef);
+            this.removePopovers(linkHintHtmlElements);
+        };
+
+        const handleClick = (): void => deactivate();
+
         const handleKeyDown = (event: KeyboardEvent): void => {
             if (['Shift', 'Control', 'CapsLock', 'ScrollLock', 'GroupNext', 'Meta'].includes(event.key)) {
                 return;
@@ -402,12 +415,11 @@ export default class JumpToLink extends Plugin {
 
             const heldShiftKey = this.prefixInfo?.shiftKey || event.shiftKey;
 
+            deactivate();
+
             if (linkHint) {
                 this.handleHotkey(heldShiftKey, linkHint);
             }
-
-            this.removePopovers(linkHintHtmlElements);
-            contentElement.removeEventListener('keydown', handleKeyDown, { capture: true });
         };
 
         if (linkHints.length === 1 && this.settings.jumpToLinkIfOneLinkOnly) {
@@ -417,7 +429,8 @@ export default class JumpToLink extends Plugin {
             return
         }
 
-        contentElement.addEventListener('click', () => this.removePopovers(linkHintHtmlElements))
+        const fileOpenRef = this.app.workspace.on('file-open', deactivate);
+        contentElement.addEventListener('click', handleClick);
         contentElement.addEventListener('keydown', handleKeyDown, { capture: true });
         this.isLinkHintActive = true;
     }
